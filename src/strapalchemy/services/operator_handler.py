@@ -1,13 +1,12 @@
 """Operator condition builder for query filters."""
 
-import json
 from typing import Any
 
 from sqlalchemy import func
 
-from strapalchemy.logging.logger import logger
+from strapalchemy.errors import InvalidQuery
 
-from .type_converter import TypeConverter
+from .type_converter import TypeConverter, parse_bool
 
 # Supported Strapi-style operators
 STRAPI_OPERATORS: set[str] = {
@@ -77,12 +76,15 @@ class OperatorHandler:
             value: Filter value
 
         Returns:
-            SQLAlchemy condition or None if operator not found
+            SQLAlchemy condition
+
+        Raises:
+            InvalidQuery: unknown operator or operand that doesn't fit the column
         """
         handler = self._operator_handlers.get(operator)
-        if handler:
-            return handler(model_field, value)
-        return None
+        if handler is None:
+            raise InvalidQuery(f"Unknown operator: {operator}")
+        return handler(model_field, value)
 
     # Equality operators
     def _handle_eq(self, field, value):
@@ -118,18 +120,10 @@ class OperatorHandler:
 
     # Array operators
     def _handle_in(self, field, value):
-        parsed_values = self._parse_array_value(value)
-        if isinstance(parsed_values, (list, tuple)):
-            converted = self.type_converter.convert_list_values(field, parsed_values)
-            return field.in_(converted)
-        return None
+        return field.in_(self.type_converter.convert_list_values(field, self._to_list(value)))
 
     def _handle_not_in(self, field, value):
-        parsed_values = self._parse_array_value(value)
-        if isinstance(parsed_values, (list, tuple)):
-            converted = self.type_converter.convert_list_values(field, parsed_values)
-            return ~field.in_(converted)
-        return None
+        return ~field.in_(self.type_converter.convert_list_values(field, self._to_list(value)))
 
     # String operators
     def _handle_contains(self, field, value):
@@ -158,45 +152,27 @@ class OperatorHandler:
 
     # Null operators
     def _handle_null(self, field, value):
-        return field.is_(None) if value else field.isnot(None)
+        return field.is_(None) if parse_bool(value) else field.isnot(None)
 
     def _handle_not_null(self, field, value):
-        return field.isnot(None) if value else field.is_(None)
+        return field.isnot(None) if parse_bool(value) else field.is_(None)
 
     # Range operator
     def _handle_between(self, field, value):
-        if not isinstance(value, list) or len(value) != 2:
-            raise ValueError(
-                f"$between requires a list of exactly 2 values, got {value!r}"
-            )
-        return field.between(value[0], value[1])
+        bounds = self._to_list(value)
+        if len(bounds) != 2:
+            raise InvalidQuery(f"$between requires exactly 2 values, got {value!r}")
+        low, high = self.type_converter.convert_list_values(field, bounds)
+        return field.between(low, high)
 
     @staticmethod
-    def _parse_array_value(value: Any) -> Any:
-        """Parse string array representation into actual list."""
+    def _to_list(value: Any) -> list:
+        """List operands arrive as a list or a comma-separated string (``a,b,c``)."""
+        if isinstance(value, (list, tuple)):
+            return list(value)
         if isinstance(value, str):
-            stripped = value.strip()
-            # Check if it's array-like string
-            if (stripped.startswith("[") and stripped.endswith("]")) or (
-                stripped.startswith("(") and stripped.endswith(")")
-            ):
-                if len(stripped) > 4096:
-                    logger.warning(
-                        "Array value exceeds 4096 characters and was not parsed. "
-                        "Treating as a single literal value."
-                    )
-                    return [value]
-                try:
-                    parsed = json.loads(stripped)
-                    if isinstance(parsed, (list, tuple)):
-                        return list(parsed)
-                except (json.JSONDecodeError, ValueError):
-                    pass
-            # Handle comma-separated values
-            if "," in value:
-                return [v.strip() for v in value.split(",")]
-            return [value]
-        return value
+            return [v.strip() for v in value.split(",")]
+        return [value]
 
     @staticmethod
     def is_operator(key: str) -> bool:

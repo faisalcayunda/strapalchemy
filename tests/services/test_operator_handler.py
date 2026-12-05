@@ -258,7 +258,9 @@ class TestOperatorHandler:
         class MockField:
             pass
 
-        field = MockField()
-        condition = handler.build_condition(field, "$unknown", "value")
+        import pytest
 
-        assert condition is None
+        from strapalchemy import InvalidQuery
+
+        with pytest.raises(InvalidQuery):
+            handler.build_condition(MockField(), "$unknown", "value")

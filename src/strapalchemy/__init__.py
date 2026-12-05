@@ -34,8 +34,12 @@ Example:
     ```
 """
 
+from strapalchemy.errors import InvalidQuery
+
 # Logging
 from strapalchemy.logging import get_logger, logger, setup_logging_from_ini
+from strapalchemy.query_spec import QuerySpec, openapi_parameters
+from strapalchemy.query_string import parse_query_string
 
 # Services
 from strapalchemy.services.field_selector import FieldSelector
@@ -51,9 +55,14 @@ from strapalchemy.services.sync_paginator import SyncPaginator
 from strapalchemy.services.sync_query_optimizer import SyncQueryOptimizer
 from strapalchemy.services.type_converter import TypeConverter
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
 __all__ = [
+    # Strict query input
+    "InvalidQuery",
+    "QuerySpec",
+    "openapi_parameters",
+    "parse_query_string",
     # Services
     "FieldSelector",
     "FilterBuilder",

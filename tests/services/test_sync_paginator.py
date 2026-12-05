@@ -50,16 +50,10 @@ class TestSyncPaginator:
         paginator = SyncPaginator(sync_session, User)
         query = select(User)
 
-        # Pass pagination config without 'page' or 'start' - should use default
-        # The _apply_default_pagination is called when neither 'page' nor 'start' is in the config
-        query, meta = paginator.apply_pagination(query, {"page_size": 10})
+        query, meta = paginator.apply_pagination(query, {})
 
-        result = sync_session.execute(query)
-        users = result.scalars().all()
-
-        # When using default pagination, it uses hardcoded limit of 25
         assert meta["page"] == 1
-        assert meta["page_size"] == 25  # Default limit
+        assert meta["page_size"] == 20
         assert meta["total"] == 5
 
     def test_none_pagination_returns_query_without_meta(self, sync_session, populated_sync_database):
@@ -77,14 +71,13 @@ class TestSyncPaginator:
         # Should return all users since no pagination was applied
         assert len(users) == 5
 
-    def test_invalid_page_defaults_to_1(self, sync_session, populated_sync_database):
-        """Test that invalid page number defaults to 1."""
+    def test_invalid_page_rejected(self, sync_session, populated_sync_database):
+        """Non-integer page raises instead of silently paginating."""
+        from strapalchemy import InvalidQuery
+
         paginator = SyncPaginator(sync_session, User)
-        query = select(User)
-
-        query, meta = paginator.apply_pagination(query, {"page": "invalid", "page_size": 2})
-
-        assert meta["page"] == 1
+        with pytest.raises(InvalidQuery):
+            paginator.apply_pagination(select(User), {"page": "invalid", "page_size": 2})
 
     def test_page_size_capped_at_100(self, sync_session, populated_sync_database):
         """Test that page_size is capped at 100 for performance."""

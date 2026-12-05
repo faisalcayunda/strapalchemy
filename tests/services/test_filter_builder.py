@@ -3,6 +3,7 @@
 import pytest
 from sqlalchemy import select
 
+from strapalchemy import InvalidQuery
 from strapalchemy.services.filter_builder import FilterBuilder
 from tests.models import User
 
@@ -180,13 +181,10 @@ class TestFilterBuilder:
             assert user.age >= 25
 
     async def test_or_operator(self, async_session, populated_database):
-        """Test $or logical operator - currently only works within field filters."""
+        """Top-level $or combines conditions with OR."""
         filter_builder = FilterBuilder(User)
         query = select(User)
 
-        # Note: Top-level $or is not currently supported by the library
-        # The $or operator must be nested within a field's filter object
-        # For now, we test that unsupported filters are skipped gracefully
         filters = {
             "$or": [
                 {"name": {"$eq": "John Doe"}},
@@ -198,16 +196,13 @@ class TestFilterBuilder:
         result = await async_session.execute(query)
         users = result.scalars().all()
 
-        # Top-level $or is not supported, so all users are returned
-        assert len(users) == 5
+        assert {u.name for u in users} == {"John Doe", "Jane Smith"}
 
     async def test_and_operator(self, async_session, populated_database):
-        """Test $and logical operator - currently only works within field filters."""
+        """Top-level $and combines conditions with AND."""
         filter_builder = FilterBuilder(User)
         query = select(User)
 
-        # Note: Top-level $and is not currently supported by the library
-        # Use multiple filter keys instead for AND behavior at top level
         filters = {
             "$and": [
                 {"status": {"$eq": "active"}},
@@ -219,8 +214,7 @@ class TestFilterBuilder:
         result = await async_session.execute(query)
         users = result.scalars().all()
 
-        # Top-level $and is not supported, so all users are returned
-        assert len(users) == 5
+        assert {u.name for u in users} == {"Jane Smith", "Alice Brown"}
 
     async def test_relationship_filter_nested(self, async_session, populated_database):
         """Test filtering by nested relationship."""
@@ -265,18 +259,11 @@ class TestFilterBuilder:
         assert len(users) == 5
 
     async def test_invalid_field(self, async_session, populated_database):
-        """Test with invalid field name (should be skipped)."""
+        """Unknown field raises instead of being skipped (no silently unfiltered query)."""
         filter_builder = FilterBuilder(User)
-        query = select(User)
 
-        filters = {"invalid_field": {"$eq": "value"}}
-        query = filter_builder.apply_filters(query, filters)
-
-        result = await async_session.execute(query)
-        users = result.scalars().all()
-
-        # Should return all users since invalid filter is skipped
-        assert len(users) == 5
+        with pytest.raises(InvalidQuery):
+            filter_builder.apply_filters(select(User), {"invalid_field": {"$eq": "value"}})
 
     async def test_containsi_operator(self, async_session, populated_database):
         """Test $containsi operator (case insensitive)."""

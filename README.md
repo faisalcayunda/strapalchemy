@@ -362,10 +362,38 @@ def get_users(session, filters=None, sort=None, search=None, page=None):
 
 - Python >= 3.12
 - SQLAlchemy >= 2.0.45
-- python-dateutil >= 2.9.0
 - rich >= 13.0.0
 
 ## Changelog
+
+### 0.4.0 — strict by default (breaking)
+
+Ports the fail-closed contract of the Go sibling `strapgorm`:
+
+- **New:** `parse_query_string(pairs)` decodes Strapi query strings
+  (`filters[x][$eq]`, `filters[$or][0]...`, `sort=a:asc,b:desc`,
+  `pagination[page]` *and* `page`/`pageSize`, `search`/`_q`). Limits: 200
+  params, bracket depth 5, search 100 chars. Only `sort`/`fields`/`populate`
+  are comma-split; `$in`/`$notIn`/`$between` split in the operator.
+- **New:** `QuerySpec(model, filters={path: ops}, sortable, fields, populate,
+  default_page_size=20, max_page_size=100)` whitelists what a list endpoint
+  accepts; `spec.parse(pairs)` returns builder-ready input.
+- **New:** `openapi_parameters(spec)` returns OpenAPI 3.1 query parameters
+  (`filters` as `deepObject`, typed per column/operator).
+- **New:** `InvalidQuery(message, field)` — every bad input raises it; map to HTTP 400.
+- **Breaking:** unknown fields, relations, operators, sort fields/directions,
+  `fields` and `populate` entries now raise `InvalidQuery` instead of being
+  logged and skipped. `OperatorHandler.build_condition` raises on unknown operators.
+- **Breaking:** no fail-open fallbacks: filter errors no longer return an
+  unfiltered query, pagination errors no longer return a query without LIMIT,
+  count errors no longer fall back to counting the whole table.
+- **Breaking:** pagination always applies a LIMIT; default page size 20 (was 25);
+  non-integer `page`/`page_size`/`start`/`limit` raise.
+- **Breaking:** `$null`/`$notNull` accept only `true/false/1/0`; dates must be
+  ISO 8601 (`python-dateutil` fuzzy parsing and the dependency are removed);
+  operands that don't fit the column type raise.
+- **Fixed:** top-level `$or`/`$and` now work; relation filters compile to
+  EXISTS so they compose inside `$or` without duplicating rows.
 
 ### 0.2.5
 

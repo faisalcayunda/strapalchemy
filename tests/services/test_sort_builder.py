@@ -116,16 +116,13 @@ class TestSortBuilder:
 
         assert len(users) == 5
 
-    async def test_invalid_field_skipped(self, async_session, populated_database):
-        """Test with invalid field name (should be skipped)."""
+    async def test_invalid_field_rejected(self, async_session, populated_database):
+        """Unknown sort field or direction raises InvalidQuery."""
+        from strapalchemy import InvalidQuery
         from strapalchemy.services.sort_builder import SortBuilder
 
         sort_builder = SortBuilder(User)
-        query = select(User)
-
-        query = sort_builder.apply_sorting(query, ["invalid_field:asc"])
-
-        result = await async_session.execute(query)
-        users = result.scalars().all()
-
-        assert len(users) == 5
+        with pytest.raises(InvalidQuery):
+            sort_builder.apply_sorting(select(User), ["invalid_field:asc"])
+        with pytest.raises(InvalidQuery):
+            sort_builder.apply_sorting(select(User), ["name:sideways"])

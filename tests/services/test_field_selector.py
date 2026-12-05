@@ -85,19 +85,13 @@ class TestFieldSelector:
 
         assert len(users) == 5
 
-    async def test_invalid_field_skipped(self, async_session, populated_database):
-        """Test with invalid field name (should be skipped)."""
+    async def test_invalid_field_rejected(self, async_session, populated_database):
+        """Unknown field raises InvalidQuery."""
+        from strapalchemy import InvalidQuery
         from strapalchemy.services.field_selector import FieldSelector
 
-        field_selector = FieldSelector(User)
-        query = select(User)
-
-        query = field_selector.apply_field_selection(query, ["name", "invalid_field"])
-
-        result = await async_session.execute(query)
-        users = result.scalars().all()
-
-        assert len(users) == 5
+        with pytest.raises(InvalidQuery):
+            FieldSelector(User).apply_field_selection(select(User), ["name", "invalid_field"])
 
     async def test_selected_fields_property(self, async_session, populated_database):
         """Test the selected_fields property."""

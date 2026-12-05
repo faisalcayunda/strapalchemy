@@ -110,16 +110,14 @@ class TestPaginator:
 
         assert meta["page_size"] == 100
 
-    async def test_invalid_page_defaults_to_one(self, async_session, populated_database):
-        """Test that invalid page number defaults to 1."""
+    async def test_invalid_page_rejected(self, async_session, populated_database):
+        """Non-integer page raises instead of silently paginating."""
+        from strapalchemy import InvalidQuery
         from strapalchemy.services.paginator import Paginator
 
         paginator = Paginator(async_session, User)
-        query = select(User)
-
-        query, meta = await paginator.apply_pagination(query, {"page": "invalid", "page_size": 2})
-
-        assert meta["page"] == 1
+        with pytest.raises(InvalidQuery):
+            await paginator.apply_pagination(select(User), {"page": "invalid", "page_size": 2})
 
     async def test_with_count_flag(self, async_session, populated_database):
         """Test with_count flag in pagination."""
